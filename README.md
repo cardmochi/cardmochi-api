@@ -1,0 +1,145 @@
+# CardMochi Price API
+
+Prices for **Japanese Pokémon and One Piece card prints**, in yen, with US-dollar and euro figures where those markets have one. Every card version (regular print, each parallel, each finish) is its own record, and so is every sealed box, pack and deck. Each figure carries a confidence (`high`, `medium`, `low`) and a date.
+
+- API page (plans, keys, terms in brief): https://cardmochi.com/api/
+- OpenAPI 3.1 spec: [`openapi.yaml`](openapi.yaml)
+- Moving from pokemontcg.io: [`MIGRATING-FROM-POKEMONTCG-IO.md`](MIGRATING-FROM-POKEMONTCG-IO.md)
+
+This repository holds the spec, the docs and small examples. The API itself runs at `https://cardmochi.com/api/v1/`.
+
+## What a record looks like
+
+`GET /cards/SV2a-201/` (Charizard ex, Special illustration rare, Pokémon Card 151, Japanese print). The figures below come from a real weekly build; live values move every week.
+
+```json
+{
+  "data": {
+    "id": "SV2a-201",
+    "game": "pokemon",
+    "set": "SV2a",
+    "number": "201",
+    "name": { "en": "Charizard ex", "ja": "リザードンex" },
+    "rarity": "Special illustration rare",
+    "version": "regular",
+    "language": "ja",
+    "kind": "card",
+    "price": {
+      "jp": { "value": 44460, "currency": "JPY", "confidence": "high", "date": "2026-11-29", "approx": false },
+      "us": { "value": 350, "currency": "USD", "confidence": "low", "date": "2026-11-30", "approx": true },
+      "eu": { "value": 340, "currency": "EUR", "confidence": "low", "date": "2026-11-30", "approx": true }
+    },
+    "converted": {
+      "at": "2026-12-02",
+      "note": "converted at the European Central Bank rate: not a market price",
+      "jp": { "approx": false, "USD": 275.54, "EUR": 253.81 },
+      "us": { "approx": true, "JPY": 56500, "EUR": 320 },
+      "eu": { "approx": true, "JPY": 59600, "USD": 370 }
+    }
+  },
+  "meta": {
+    "api": "v1",
+    "published": "2026-12-03",
+    "tier": "free",
+    "licence": "Non-commercial use only. Attribution required: \"Prices from CardMochi\" with a link to cardmochi.com.",
+    "attribution": "Prices from CardMochi (cardmochi.com)"
+  }
+}
+```
+
+- `price.jp`, `price.us`, `price.eu`: the CardMochi price in that market, from that market's own data only, or `null` when the market has no figure. A converted Japanese price is never passed off as a US or Europe price.
+- `confidence`: `high` and `medium` figures rest on several agreeing data points, `low` on a single one or on ones that disagree. A low figure is rounded and has `"approx": true`. Add `?min_confidence=medium` to blank out the low ones (`"value": null`, the rest of the figure kept).
+- `date`: the oldest read behind the figure (Japan time).
+- `converted`: each figure in other currencies at the European Central Bank rate. `?currency=GBP` (or AUD, CAD, HKD, KRW, MYR, PHP, SGD, THB…; `GET /meta` lists them) converts into that one currency instead.
+
+The CardMochi price is CardMochi's own estimate. The method is proprietary: the API never returns a source, a shop, a listing or a raw sale.
+
+## Endpoints
+
+Base URL `https://cardmochi.com/api/v1/`. JSON. Every path takes an optional trailing slash.
+
+| Endpoint | What | Plan |
+|---|---|---|
+| `GET /cards/{id}` | One card version or sealed product (`?id=` form: `GET /cards/?id=E3-088%7C1ed`) | All |
+| `GET /search?q=…` | Versions by name, number or id, English or Japanese (`game`, `set`, `limit` 1 to 50) | All |
+| `GET /sets` | Every set, its names and how many versions it has | All |
+| `GET /sets/{game}/{set}` | One set with all its version records | All |
+| `GET /sealed` | Every booster box, pack and deck | All |
+| `GET /cards/{id}/history` | Each published change of a version's figures, since 1 Dec 2026 | Pro |
+| `GET /bulk/{game}?page=N` | Every version of a game, 2,000 a page | Pro |
+| `GET /meta` | When the data was last published, how many versions have a figure | No key |
+
+`game` is `pokemon` or `onepiece`. Ids: One Piece uses Bandai's id (`OP05-119`, `OP05-119_p1` for the first parallel); Pokémon uses the set code and number (`SV2a-201`), plus `|<finish>` for a finish other than regular (`E3-088|1ed`, URL-encoded `%7C`).
+
+## Plans
+
+| Plan | Price | Calls a day | Calls a minute | History, bulk | Use |
+|---|---|---|---|---|---|
+| Free | ¥0 | 1,000 | 10 | no | non-commercial, attribution required |
+| Developer | ¥2,900 / month | 20,000 | 120 | no | commercial |
+| Pro | ¥7,400 / month | 200,000 | 600 | yes | commercial |
+| Business | contact us | agreed | agreed | yes | written licence |
+
+A day runs 00:00 to 24:00 UTC. Every keyed answer carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`; a 429 adds `Retry-After`. Current plans and terms: https://cardmochi.com/api/#plans and https://cardmochi.com/legal.html#api-plans.
+
+## Quick start
+
+1. Sign in on cardmochi.com with a confirmed email and create a key in **My Account → API & billing** (https://cardmochi.com/account/api.html). It is shown once: keep it in an environment variable.
+2. Call the API with the key in a header, never in the URL:
+
+```sh
+export CARDMOCHI_KEY=cm_live_...
+curl https://cardmochi.com/api/v1/cards/OP05-119_p1/ -H "Authorization: Bearer $CARDMOCHI_KEY"
+```
+
+```js
+const res = await fetch("https://cardmochi.com/api/v1/cards/OP05-119_p1/", {
+  headers: { Authorization: `Bearer ${process.env.CARDMOCHI_KEY}` },
+});
+const { data } = await res.json();
+console.log(data.price.jp); // { value: 23540, currency: "JPY", confidence: "medium", ... }
+```
+
+`X-API-Key: <key>` works too. Browser calls are allowed (CORS), but a key in a public web page can be read by its visitors: call the API from your server.
+
+Examples you can run: [`examples/python`](examples/python) (standard library only), [`examples/javascript`](examples/javascript) (Node 18+, no dependencies), [`examples/discord-bot`](examples/discord-bot) (a `/price` slash command, discord.js).
+
+## Freshness and caching
+
+The figures are rebuilt **once a week**. Every figure has its own `date`, and `GET /meta` (no key, no quota) tells you when the data was last published: check it before you refetch. Answers carry an `ETag`; send `If-None-Match` to get a `304` (it still counts as a call). Cache freely on your side.
+
+## Attribution (Free plan)
+
+The Free plan requires a visible, linked "Prices from CardMochi" wherever the prices appear. Copy one of these:
+
+```html
+<a href="https://cardmochi.com">Prices from CardMochi</a>
+```
+
+```md
+[Prices from CardMochi](https://cardmochi.com)
+```
+
+In a Discord embed, put the Markdown link in the description (embed footers can't hold links). Paid plans don't need it.
+
+## Errors
+
+```json
+{ "error": { "status": 401, "code": "invalid_key", "message": "This API key is not valid." } }
+```
+
+| Status | Codes |
+|---|---|
+| 400 | `bad_request`, `bad_currency`, `bad_min_confidence`, `key_in_url` |
+| 401 | `missing_key`, `invalid_key`, `key_revoked` |
+| 403 | `tier_required` (history or bulk below Pro; not counted) |
+| 404 | `not_found` |
+| 405 | `method_not_allowed` |
+| 429 | `rate_limited` (wait `Retry-After`), `quota_exceeded` (resets 00:00 UTC) |
+| 503 | `not_configured`, `unavailable` (retry shortly) |
+
+## Licence
+
+The code in this repository (the spec, the examples) is under the [MIT licence](LICENSE). The price data the API returns is not: it is licensed under the CardMochi API terms, https://cardmochi.com/legal.html#api-plans (no resale or redistribution as a feed; Free is non-commercial with attribution).
+
+Questions and bug reports about the spec or the examples: open an issue. See [`CONTRIBUTING.md`](CONTRIBUTING.md).

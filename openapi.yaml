@@ -1,0 +1,790 @@
+openapi: 3.1.0
+info:
+  title: CardMochi Price API
+  version: "1.0.0"
+  summary: The CardMochi price of Japanese Pokémon and One Piece card prints and sealed products, in yen, dollars and euros.
+  description: |
+    The CardMochi price is CardMochi's own estimate per card version and per market (Japan in yen, the US in dollars,
+    Europe in euros). Each figure carries a confidence (`high`, `medium`, `low`) and a date. The method is proprietary:
+    the API never returns a source, a shop, a listing or a raw sale.
+
+    Scope: Japanese prints of the Pokémon TCG and the One Piece Card Game, each version (regular print, parallels,
+    finishes) as its own record, plus sealed boxes, packs and decks.
+
+    Freshness: the figures are rebuilt once a week. Every figure carries its own `date`, and `GET /meta` (no key) says
+    when the data was last published. There is no freshness guarantee.
+
+    Plans (calls a day / calls a minute): Free ¥0 (1,000 / 10, non-commercial, attribution required), Developer
+    ¥2,900 a month (20,000 / 120), Pro ¥7,400 a month (200,000 / 600, adds history and bulk export), Business
+    (negotiated, written licence). A day runs 00:00 to 24:00 UTC.
+
+    Free plan attribution: show "Prices from CardMochi" with a link to https://cardmochi.com wherever the prices appear:
+    `<a href="https://cardmochi.com">Prices from CardMochi</a>`.
+
+    Get a key: https://cardmochi.com/account/api.html (a free CardMochi account with a confirmed email).
+  termsOfService: https://cardmochi.com/legal.html#api-plans
+  contact:
+    name: CardMochi
+    url: https://cardmochi.com/api/
+  license:
+    name: Data under the CardMochi API terms (this document under MIT)
+    url: https://cardmochi.com/legal.html#api-plans
+externalDocs:
+  description: CardMochi Price API page (plans, quick start, terms in brief)
+  url: https://cardmochi.com/api/
+servers:
+  - url: https://cardmochi.com/api/v1
+    description: Production. Every path also takes a trailing slash.
+security:
+  - bearerAuth: []
+  - apiKeyHeader: []
+tags:
+  - name: Cards
+  - name: Sets
+  - name: Sealed
+  - name: Pro
+    description: Pro and Business plans only (a Free or Developer key gets 403 tier_required, not counted).
+  - name: Status
+
+paths:
+  /meta:
+    get:
+      tags: [Status]
+      operationId: getMeta
+      summary: When the data was last published, and how many versions have a figure
+      description: |
+        No key needed. Cached 5 minutes. Use it to see whether the data moved before refetching.
+      security: []
+      responses:
+        "200":
+          description: The publish status.
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "public, max-age=300, s-maxage=300, stale-while-revalidate=3600" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MetaResponse" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /cards/{id}:
+    get:
+      tags: [Cards]
+      operationId: getCard
+      summary: One card version or sealed product
+      parameters:
+        - $ref: "#/components/parameters/VersionId"
+        - $ref: "#/components/parameters/Game"
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The version record.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Version" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+              examples:
+                onepiece:
+                  $ref: "#/components/examples/CardOnePiece"
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /cards:
+    get:
+      tags: [Cards]
+      operationId: getCardByQuery
+      summary: One version, the id given as a query parameter
+      description: The same answer as `GET /cards/{id}`, for an id that is awkward in a path.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: The version id.
+          schema: { type: string, example: "E3-088|1ed" }
+        - $ref: "#/components/parameters/Game"
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The version record.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Version" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /cards/{id}/history:
+    get:
+      tags: [Cards, Pro]
+      operationId: getCardHistory
+      summary: Each published change of a version's figures (Pro)
+      description: |
+        A point is added on each weekly publish where a market's figure or confidence changed, from the first API
+        publish (1 Dec 2026). It records what CardMochi published, not a market index. `?currency=` has no effect here.
+      parameters:
+        - $ref: "#/components/parameters/VersionId"
+        - $ref: "#/components/parameters/Game"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The version's history.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/History" }
+                  meta:
+                    allOf:
+                      - $ref: "#/components/schemas/Meta"
+                      - type: object
+                        properties:
+                          points: { type: string, description: A reminder of the point format. }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TierRequired" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /sets:
+    get:
+      tags: [Sets]
+      operationId: listSets
+      summary: Every set, with its names and how many versions it has
+      description: Sealed products are the set `SEALED` of each game.
+      parameters:
+        - $ref: "#/components/parameters/Game"
+      responses:
+        "200":
+          description: The sets.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SetInfo" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /sets/{game}/{set}:
+    get:
+      tags: [Sets]
+      operationId: getSet
+      summary: One set with all its version records
+      parameters:
+        - name: game
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Game" }
+        - name: set
+          in: path
+          required: true
+          description: The set code as `GET /sets` lists it (case-sensitive), e.g. `OP-05`, `SV2a`, `SEALED`.
+          schema: { type: string, example: "OP-05" }
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The set and its records.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/SetInfo"
+                      - type: object
+                        required: [cards]
+                        properties:
+                          cards:
+                            type: array
+                            items: { $ref: "#/components/schemas/Version" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /search:
+    get:
+      tags: [Cards]
+      operationId: search
+      summary: Versions by name, number or id, in English or Japanese
+      description: |
+        Versions whose id, number, English or Japanese name contain every word of `q` (case and full / half width
+        ignored). `meta.total` counts every match; `data` holds the first `limit`.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 100, example: "ルフィ OP05" }
+        - $ref: "#/components/parameters/Game"
+        - name: set
+          in: query
+          description: Only versions of this set code.
+          schema: { type: string, example: "OP-05" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The matches.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Version" }
+                  meta:
+                    allOf:
+                      - $ref: "#/components/schemas/Meta"
+                      - type: object
+                        required: [total, limit]
+                        properties:
+                          total: { type: integer, description: Every match, not only the ones returned. }
+                          limit: { type: integer }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /sealed:
+    get:
+      tags: [Sealed]
+      operationId: listSealed
+      summary: Every booster box, pack and deck
+      parameters:
+        - $ref: "#/components/parameters/Game"
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: The sealed product records.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Version" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /bulk/{game}:
+    get:
+      tags: [Pro]
+      operationId: bulkExport
+      summary: Every version of a game, 2,000 a page (Pro)
+      description: Fetch it after `GET /meta` shows a new `published`, not on every run.
+      parameters:
+        - name: game
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Game" }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - $ref: "#/components/parameters/Currency"
+        - $ref: "#/components/parameters/MinConfidence"
+      responses:
+        "200":
+          description: One page of records.
+          headers:
+            X-RateLimit-Limit: { $ref: "#/components/headers/X-RateLimit-Limit" }
+            X-RateLimit-Remaining: { $ref: "#/components/headers/X-RateLimit-Remaining" }
+            X-RateLimit-Reset: { $ref: "#/components/headers/X-RateLimit-Reset" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Version" }
+                  meta:
+                    allOf:
+                      - $ref: "#/components/schemas/Meta"
+                      - type: object
+                        required: [game, page, pages, total, pageSize]
+                        properties:
+                          game: { $ref: "#/components/schemas/Game" }
+                          page: { type: integer }
+                          pages: { type: integer }
+                          total: { type: integer }
+                          pageSize: { type: integer, const: 2000 }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TierRequired" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "`Authorization: Bearer cm_live_...`. A key in the URL (`?key=`) is refused with 400 key_in_url."
+    apiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  parameters:
+    VersionId:
+      name: id
+      in: path
+      required: true
+      description: |
+        The version id. One Piece: Bandai's id (`OP07-001_p1` = parallel 1). Pokémon: the card id, plus `|<finish>`
+        for a finish other than regular (`E3-088|1ed`, URL-encoded as `E3-088%7C1ed`).
+      schema: { type: string, example: "OP05-119_p1" }
+    Game:
+      name: game
+      in: query
+      description: Only this game (on `/cards`, it narrows the lookup).
+      schema: { $ref: "#/components/schemas/Game" }
+    Currency:
+      name: currency
+      in: query
+      description: |
+        Converts the `converted` block into this one currency at the European Central Bank rate (case ignored).
+        Any code `GET /meta` lists in `currencies` (AUD, CAD, EUR, GBP, HKD, JPY, KRW, MYR, PHP, SGD, THB, USD on
+        2 Dec 2026). The markets' own figures never change. Unknown code = 400 bad_currency.
+      schema: { type: string, pattern: "^[A-Za-z]{3}$", example: "GBP" }
+    MinConfidence:
+      name: min_confidence
+      in: query
+      description: |
+        A confidence floor. Every record is still returned; a figure below the floor keeps its currency, confidence,
+        date and approx with `value: null`, and its `converted` entry is left out (history: `[null, "l"]`). `low` =
+        every figure. Anything else, or the parameter given twice = 400 bad_min_confidence.
+      schema: { $ref: "#/components/schemas/Confidence" }
+
+  headers:
+    X-RateLimit-Limit:
+      description: Calls a day on this plan.
+      schema: { type: integer }
+    X-RateLimit-Remaining:
+      description: Calls left today (the day is counted per account, all its keys).
+      schema: { type: integer }
+    X-RateLimit-Reset:
+      description: Epoch seconds of the next 00:00 UTC.
+      schema: { type: integer }
+    ETag:
+      description: Send it back as If-None-Match to get 304 (still counted as a call).
+      schema: { type: string }
+    Last-Modified:
+      schema: { type: string }
+    Cache-Control:
+      schema: { type: string, example: "private, max-age=3600" }
+
+  responses:
+    NotModified:
+      description: Not modified since the ETag you sent (it still counts as a call).
+    BadRequest:
+      description: "`bad_request` (a parameter out of range), `bad_currency`, `bad_min_confidence`, `key_in_url`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { status: 400, code: bad_currency, message: "currency must be one of: AUD, CAD, EUR, GBP, HKD, JPY, KRW, MYR, PHP, SGD, THB, USD." } }
+    Unauthorized:
+      description: "`missing_key`, `invalid_key`, `key_revoked`. `WWW-Authenticate` is set."
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, example: 'Bearer realm="CardMochi API"' }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { status: 401, code: invalid_key, message: "This API key is not valid." } }
+    TierRequired:
+      description: "`tier_required`: history or bulk on Free or Developer. Not counted."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { status: 403, code: tier_required, message: "Price history is part of the Pro plan." } }
+    NotFound:
+      description: "`not_found`: an unknown endpoint, id, set or page."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { status: 404, code: not_found, message: "No version with this id." } }
+    MethodNotAllowed:
+      description: "`method_not_allowed`: anything but GET, HEAD or OPTIONS."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: |
+        `rate_limited`: over the minute's burst (wait `Retry-After` seconds). `quota_exceeded`: over the day's calls
+        (resets 00:00 UTC). The day's count is shared by all servers and written in batches, so it can run a few dozen
+        calls over before the 429.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer }
+        X-RateLimit-Limit:
+          schema: { type: integer }
+        X-RateLimit-Remaining:
+          schema: { type: integer }
+        X-RateLimit-Reset:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: { status: 429, code: rate_limited, message: "Too many calls a minute for this plan (10)." } }
+    Unavailable:
+      description: "`not_configured` (the API is not switched on yet) or `unavailable` (the data could not be read: retry shortly)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Game:
+      type: string
+      enum: [pokemon, onepiece]
+    Confidence:
+      type: string
+      enum: [low, medium, high]
+      description: |
+        How much the figure can be trusted. `high` and `medium` figures rest on several agreeing data points; `low` on a
+        single one, or ones that disagree. A low figure is rounded (2 significant figures under 10,000, 3 above) and has
+        `approx: true`.
+
+    MarketFigure:
+      type: object
+      description: The CardMochi price in one market, from that market's own data only.
+      required: [value, currency, confidence, date, approx]
+      properties:
+        value:
+          type: [number, "null"]
+          description: Yen as a whole number; dollars and euros to the cent. Null only under `?min_confidence`.
+        currency: { type: string, enum: [JPY, USD, EUR] }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        date:
+          type: string
+          format: date
+          description: The oldest read behind the figure (Japan time).
+        approx: { type: boolean }
+
+    ConvertedEntry:
+      type: object
+      description: One market's figure in other currencies (keys are ISO 4217 codes). A conversion, never a market price.
+      required: [approx]
+      properties:
+        approx: { type: boolean }
+      additionalProperties: { type: number }
+
+    Converted:
+      type: object
+      description: |
+        Each market's figure in the other two currencies at the ECB rate of `at`; with `?currency=XXX`, in that one
+        currency (`currency: "XXX"`). A market is never converted into its own currency.
+      required: [at, note]
+      properties:
+        at: { type: [string, "null"], format: date }
+        note: { type: string, example: "converted at the European Central Bank rate: not a market price" }
+        currency: { type: string, description: Present with `?currency=`. }
+        jp: { $ref: "#/components/schemas/ConvertedEntry" }
+        us: { $ref: "#/components/schemas/ConvertedEntry" }
+        eu: { $ref: "#/components/schemas/ConvertedEntry" }
+
+    Version:
+      type: object
+      description: One card version (print, parallel, finish) or one sealed product.
+      required: [id, game, set, number, name, rarity, version, language, kind, price, converted]
+      properties:
+        id: { type: string, example: "OP05-119_p1" }
+        game: { $ref: "#/components/schemas/Game" }
+        set: { type: string, example: "OP-05" }
+        number: { type: string, example: "OP05-119" }
+        name:
+          type: object
+          required: [en, ja]
+          properties:
+            en: { type: [string, "null"] }
+            ja: { type: [string, "null"] }
+        rarity: { type: [string, "null"], example: "SEC" }
+        version: { type: string, description: "The finish: `regular`, `parallel-1`, ...", example: "parallel-1" }
+        language:
+          type: [string, "null"]
+          enum: [ja, en, null]
+          description: The print's language; null for a sealed product.
+        kind: { type: string, enum: [card, sealed] }
+        sealedKind:
+          type: [string, "null"]
+          description: "Sealed only: `box`, `pack`, `deck`, ..."
+        listPrice:
+          description: Sealed only. The official list price, shown apart and never part of the CardMochi price.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [value, currency, perPack]
+              properties:
+                value: { type: integer }
+                currency: { type: string, const: JPY }
+                perPack: { type: boolean }
+        price:
+          type: object
+          required: [jp, us, eu]
+          description: Null in a market with no figure. A converted Japanese price is never a US or Europe price.
+          properties:
+            jp: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/MarketFigure" }] }
+            us: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/MarketFigure" }] }
+            eu: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/MarketFigure" }] }
+        converted: { $ref: "#/components/schemas/Converted" }
+
+    HistoryCell:
+      description: "`[value, \"h\"|\"m\"|\"l\"]` or null when the market had no figure."
+      oneOf:
+        - type: "null"
+        - type: array
+          prefixItems:
+            - type: [number, "null"]
+            - type: string
+              enum: [h, m, l]
+          minItems: 2
+          maxItems: 2
+
+    History:
+      type: object
+      required: [id, game, points]
+      properties:
+        id: { type: string }
+        game: { $ref: "#/components/schemas/Game" }
+        points:
+          type: array
+          description: "`[date, jp, us, eu]`, oldest first."
+          items:
+            type: array
+            prefixItems:
+              - { type: string, format: date }
+              - { $ref: "#/components/schemas/HistoryCell" }
+              - { $ref: "#/components/schemas/HistoryCell" }
+              - { $ref: "#/components/schemas/HistoryCell" }
+            minItems: 4
+            maxItems: 4
+
+    SetInfo:
+      type: object
+      required: [game, set, name, versions]
+      properties:
+        game: { $ref: "#/components/schemas/Game" }
+        set: { type: string, example: "SV2a" }
+        name:
+          type: object
+          properties:
+            en: { type: [string, "null"], example: "Pokémon Card 151" }
+            ja: { type: [string, "null"], example: "ポケモンカード151" }
+        versions: { type: integer, description: How many version records the set has. }
+
+    Meta:
+      type: object
+      description: The envelope's `meta`.
+      required: [api, published, tier, licence]
+      properties:
+        api: { type: string, const: v1 }
+        published: { type: string, format: date, description: The last weekly publish. }
+        tier: { type: string, enum: [free, developer, pro, business] }
+        licence: { type: string }
+        attribution:
+          type: string
+          description: Free plan only. Show "Prices from CardMochi" linked to https://cardmochi.com.
+          example: "Prices from CardMochi (cardmochi.com)"
+        currency: { type: string, description: Present with `?currency=`. }
+        minConfidence: { $ref: "#/components/schemas/Confidence" }
+
+    Counts:
+      type: object
+      required: [high, medium, low, none]
+      properties:
+        high: { type: integer }
+        medium: { type: integer }
+        low: { type: integer }
+        none: { type: integer }
+
+    MetaResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [api, published, fxDate, currencies, versions, counts, tiers, freshness]
+          properties:
+            api: { type: string, const: v1 }
+            published: { type: string, format: date }
+            fxDate: { type: [string, "null"], format: date, description: The ECB rate date. }
+            currencies:
+              type: array
+              items: { type: string }
+              description: The codes `?currency=` accepts.
+            versions: { type: integer, description: Every version record (cards and sealed). }
+            counts:
+              type: object
+              description: Per game and market, how many versions have a figure at each confidence.
+              additionalProperties:
+                type: object
+                properties:
+                  jp: { $ref: "#/components/schemas/Counts" }
+                  us: { $ref: "#/components/schemas/Counts" }
+                  eu: { $ref: "#/components/schemas/Counts" }
+            sealed:
+              type: object
+              description: Per game, the sealed products' Japan figures by confidence.
+              additionalProperties: { $ref: "#/components/schemas/Counts" }
+            tiers:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  name: { type: string }
+                  callsPerDay: { type: [integer, "null"] }
+                  history: { type: boolean }
+                  bulk: { type: boolean }
+                  commercial: { type: boolean }
+                  priceJpyPerMonth: { type: [integer, "null"] }
+            freshness: { type: string }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [status, code, message]
+          properties:
+            status: { type: integer }
+            code:
+              type: string
+              enum: [bad_request, bad_currency, bad_min_confidence, key_in_url, missing_key, invalid_key, key_revoked,
+                     tier_required, not_found, method_not_allowed, rate_limited, quota_exceeded, not_configured, unavailable]
+            message: { type: string }
+
+  examples:
+    CardOnePiece:
+      summary: GET /cards/OP05-119 on the Free plan
+      value:
+        data:
+          id: OP05-119
+          game: onepiece
+          set: OP-05
+          number: OP05-119
+          name: { en: Monkey.D.Luffy, ja: モンキー・D・ルフィ }
+          rarity: SEC
+          version: regular
+          language: ja
+          kind: card
+          price:
+            jp: { value: 320, currency: JPY, confidence: low, date: "2026-11-29", approx: true }
+            us: null
+            eu: { value: 3.6, currency: EUR, confidence: low, date: "2026-11-29", approx: true }
+          converted:
+            at: "2026-11-30"
+            note: "converted at the European Central Bank rate: not a market price"
+            jp: { approx: true, USD: 2, EUR: 1.8 }
+            eu: { approx: true, JPY: 630, USD: 3.9 }
+        meta:
+          api: v1
+          published: "2026-12-02"
+          tier: free
+          licence: 'Non-commercial use only. Attribution required: "Prices from CardMochi" with a link to cardmochi.com.'
+          attribution: "Prices from CardMochi (cardmochi.com)"
