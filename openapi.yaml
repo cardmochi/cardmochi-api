@@ -23,6 +23,10 @@ info:
     `<a href="https://cardmochi.com">Prices from CardMochi</a>`.
 
     Get a key: https://cardmochi.com/account/api.html (a free CardMochi account with a confirmed email).
+
+    Webhooks (Developer and Pro): after each weekly publish, one signed POST per endpoint with the price moves its filters
+    match (see `webhooks` below and the Webhooks tag). Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000
+    changes a publish; Pro: 10 endpoints, 100 rules, every card, 50,000 changes a publish.
   termsOfService: https://cardmochi.com/legal.html#api-plans
   contact:
     name: CardMochi
@@ -46,6 +50,10 @@ tags:
   - name: Pro
     description: Pro and Business plans only (a Free or Developer key gets 403 tier_required, not counted).
   - name: Status
+  - name: Webhooks
+    description: |
+      Developer and Pro (Free: 403 tier_required). Call from your server with your API key, or use My Account → API &
+      billing. A browser on another site is refused. Every answer is `Cache-Control: private, no-store`.
 
 paths:
   /meta:
@@ -419,6 +427,184 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhooks
+      summary: Your webhook endpoints, your plan's webhook limits and the next publish
+      responses:
+        "200":
+          description: The endpoints (no secret, ever).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+                  meta:
+                    type: object
+                    properties:
+                      plan: { type: string, enum: [free, developer, pro, business] }
+                      limits: { oneOf: [{ $ref: "#/components/schemas/WebhookLimits" }, { type: "null" }] }
+                      next_publish: { type: [string, "null"], format: date, description: The last publish + 7 days (weekly, Sunday Japan time). }
+                      schedule: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      tags: [Webhooks]
+      operationId: createWebhook
+      summary: Create an endpoint; its signing secret is in this answer only
+      description: |
+        The endpoint starts as `pending_verification`: send `POST /webhooks/{id}/test` and answer it 2xx with the payload's
+        `challenge` in your body; deliveries start after that. At most 20 creates and secret rotations a day per account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookSettings" }
+            example: { endpoint_url: "https://bot.example.com/hooks/cardmochi", filters: { card_ids: ["OP05-119_p1"], sets: ["OP-07"] }, trigger: { threshold_pct: 5, direction: any }, markets: [jp], min_confidence: medium }
+      responses:
+        "201":
+          description: Created. Copy `secret` now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, secret]
+                properties:
+                  data: { $ref: "#/components/schemas/Webhook" }
+                  secret: { type: string, pattern: "^whsec_[A-Za-z0-9_-]{43}$" }
+                  note: { type: string }
+        "400": { $ref: "#/components/responses/WebhookBadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/WebhookForbidden" }
+        "429": { $ref: "#/components/responses/WebhookLimited" }
+  /webhooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WebhookId"
+    get:
+      tags: [Webhooks]
+      operationId: getWebhook
+      summary: One endpoint and its delivery log (the last 10 weeks)
+      responses:
+        "200":
+          description: The endpoint with `log`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Webhook" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Webhooks]
+      operationId: updateWebhook
+      summary: Change filters, trigger, URL, markets, types, min_confidence or active
+      description: "`active: true` re-enables a disabled endpoint (no backfill of the publishes it missed). A new `endpoint_url` must be verified again with a test."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookSettings" }
+      responses:
+        "200":
+          description: The endpoint after the change.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Webhook" }
+        "400": { $ref: "#/components/responses/WebhookBadRequest" }
+        "403": { $ref: "#/components/responses/WebhookForbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhook
+      summary: Delete an endpoint (deliveries stop now)
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { type: object, properties: { id: { type: string }, deleted: { type: boolean, const: true } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /webhooks/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/WebhookId"
+    post:
+      tags: [Webhooks]
+      operationId: testWebhook
+      summary: Send a signed sample payload (sample data, never a real price) with a verification challenge
+      description: "10 a day per account. The same signing, headers and address checks as a real delivery, plus `X-CardMochi-Test: 1`."
+      responses:
+        "200":
+          description: What your endpoint answered.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      delivered: { type: boolean, description: Your endpoint answered 2xx within 10 s. }
+                      status_code: { type: [integer, "null"] }
+                      latency_ms: { type: integer }
+                      verified: { type: boolean, description: "The endpoint is verified (this answer, or an earlier one, echoed the challenge)." }
+                      blocked: { type: boolean, description: The host resolved to a non-public address. }
+                      error: { type: string }
+                      hint: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/WebhookLimited" }
+  /webhooks/{id}/rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/WebhookId"
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      summary: A new signing secret (shown once); the previous one stays valid for 24 hours
+      description: For 24 hours each delivery carries two `v1=` signatures, one per secret.
+      responses:
+        "200":
+          description: The new secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, secret]
+                properties:
+                  data: { $ref: "#/components/schemas/Webhook" }
+                  secret: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/WebhookLimited" }
+
+webhooks:
+  priceChanges:
+    post:
+      tags: [Webhooks]
+      operationId: priceChanges
+      summary: The changes one publish brought to what your endpoint watches
+      description: |
+        One POST per endpoint per weekly publish, more when there are over 500 changes (`batch_seq` of `batch_total`, at
+        most 1 MB each). Verify `X-CardMochi-Signature` (`t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`;
+        any `v1` may match, two during a rotation) and reject a `t` more than 5 minutes from your clock. Answer 2xx within
+        10 s. Otherwise we retry after 1 min, 10 min, 1 h and 6 h (5 attempts); `410 Gone` stops deliveries at once; two
+        publishes in a row that failed every attempt disable the endpoint. Dedupe on `event_id` + `batch_seq`. Payloads
+        carry figures only: never a source, a shop or the method.
+      parameters:
+        - { name: X-CardMochi-Signature, in: header, required: true, schema: { type: string } }
+        - { name: X-CardMochi-Event-Id, in: header, required: true, schema: { type: string } }
+        - { name: X-CardMochi-Batch, in: header, required: true, schema: { type: string, example: "1/1" } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WebhookPayload" }
+      responses:
+        "200": { description: Received. Any 2xx counts. }
+        "410": { description: Gone. Stop sending to this endpoint (it is disabled). }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -452,6 +638,11 @@ components:
         Any code `GET /meta` lists in `currencies` (AUD, CAD, EUR, GBP, HKD, JPY, KRW, MYR, PHP, SGD, THB, USD on
         2 Dec 2026). The markets' own figures never change. Unknown code = 400 bad_currency.
       schema: { type: string, pattern: "^[A-Za-z]{3}$", example: "GBP" }
+    WebhookId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^wh_[a-f0-9]{16}$" }
     MinConfidence:
       name: min_confidence
       in: query
@@ -535,6 +726,22 @@ components:
           example: { error: { status: 429, code: rate_limited, message: "Too many calls a minute for this plan (10)." } }
     Unavailable:
       description: "`not_configured` (the API is not switched on yet) or `unavailable` (the data could not be read: retry shortly)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+    WebhookBadRequest:
+      description: "`bad_request`, `bad_url` (https, port 443, a public host), `bad_filters`, `bad_trigger`, `bad_markets`, `bad_types`, `bad_min_confidence`, `too_many_rules`, `too_many_cards`."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    WebhookForbidden:
+      description: "`tier_required` (Free, or empty filters below Pro), `endpoint_limit` (the plan's endpoints are in use), `forbidden` (a browser on another site)."
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    WebhookLimited:
+      description: "`ping_limit` (10 test pings a day), `churn_limit` (20 creates and rotations a day), `rate_limited` (10 calls a minute)."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -743,7 +950,104 @@ components:
                   bulk: { type: boolean }
                   commercial: { type: boolean }
                   priceJpyPerMonth: { type: [integer, "null"] }
+                  webhooks: { oneOf: [{ $ref: "#/components/schemas/WebhookLimits" }, { type: "null" }] }
             freshness: { type: string }
+
+    WebhookLimits:
+      type: object
+      properties:
+        endpoints: { type: integer }
+        rules: { type: integer, description: "Filter rules per endpoint: card ids + sets + games." }
+        maxCards: { type: [integer, "null"], description: "Versions an endpoint's filters may match (null: no cap)." }
+        events: { type: integer, description: Changes per endpoint per publish; over it the payload says `truncated`. }
+    WebhookSettings:
+      type: object
+      properties:
+        endpoint_url: { type: string, format: uri, description: "https on port 443, a public host. Checked again, with a fresh DNS answer, at every delivery." }
+        filters:
+          type: object
+          description: OR within a list, AND across lists. Empty (every card) is Pro only.
+          properties:
+            card_ids: { type: array, items: { type: string } }
+            sets: { type: array, items: { type: string } }
+            games: { type: array, items: { $ref: "#/components/schemas/Game" } }
+        trigger:
+          type: object
+          description: "For `price_moved`, whichever fires first. Neither set = `threshold_pct: 5`."
+          properties:
+            threshold_pct: { type: [number, "null"], minimum: 0.5, maximum: 1000 }
+            threshold_abs_jpy: { type: [number, "null"], minimum: 1, description: "In yen; a US or Europe move is converted at the ECB rate." }
+            direction: { type: string, enum: [up, down, any], default: any }
+        markets: { type: array, items: { type: string, enum: [jp, us, eu] }, default: [jp, us, eu] }
+        types: { type: array, items: { $ref: "#/components/schemas/WebhookChangeType" }, description: "Default: all four. Leave out card_added to skip new-set floods." }
+        min_confidence: { $ref: "#/components/schemas/Confidence" }
+        active: { type: boolean, default: true }
+    Webhook:
+      allOf:
+        - $ref: "#/components/schemas/WebhookSettings"
+        - type: object
+          properties:
+            id: { type: string }
+            verified: { type: boolean }
+            status: { type: string, enum: [pending_verification, active, failing, disabled, paused] }
+            disabled_reason: { type: [string, "null"], enum: [failing, gone, null] }
+            disabled_at: { type: [string, "null"], format: date-time }
+            secret_prefix: { type: string }
+            previous_secret_valid_until: { type: [string, "null"], format: date-time }
+            created: { type: string, format: date-time }
+            last_delivery: { oneOf: [{ $ref: "#/components/schemas/WebhookDelivery" }, { type: "null" }] }
+            log: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" }, description: "GET /webhooks/{id} only: the last 10 weeks." }
+    WebhookDelivery:
+      type: object
+      properties:
+        publish_id: { type: string, description: "`test` for a test ping." }
+        at: { type: string, format: date-time }
+        state: { type: string, enum: [delivered, sending, retrying, failed, blocked_ssrf, skipped] }
+        attempts: { type: integer }
+        status_codes: { type: array, items: { type: [integer, string] }, description: "Per attempt: the HTTP status, `timeout` or `blocked_ssrf`." }
+        latency_ms: { type: [integer, "null"] }
+        body_bytes: { type: integer }
+        batches: { type: [integer, "null"] }
+        next_attempt_at: { type: string, format: date-time }
+        error: { type: string, description: The first 256 characters of a failed answer (nothing is kept from a success). }
+    WebhookChangeType:
+      type: string
+      enum: [price_moved, confidence_changed, card_added, card_delisted]
+      description: "price_moved: >= 0.5% (your trigger filters further); card_added / card_delisted: the version's figure in that market appeared / is gone."
+    WebhookSide:
+      type: [object, "null"]
+      properties:
+        price: { type: number }
+        confidence: { $ref: "#/components/schemas/Confidence" }
+        as_of: { type: [string, "null"], format: date }
+    WebhookPayload:
+      type: object
+      required: [event_id, publish_id, published_at, batch_seq, batch_total, truncated, changes]
+      properties:
+        event_id: { type: string, example: evt_2026-12-06_a1b2c3d4e5f6, description: Deterministic per publish and endpoint. }
+        publish_id: { type: string, example: pub_2026-12-06 }
+        published_at: { type: string, format: date-time }
+        test: { type: boolean, description: A test ping (sample data). }
+        challenge: { type: string, description: "Test pings only: echo it in your 2xx body to verify the endpoint." }
+        batch_seq: { type: integer }
+        batch_total: { type: integer }
+        truncated: { type: boolean, description: "More changes matched than the plan sends a publish (Developer 2,000, Pro 50,000) or versions (Developer 500)." }
+        changes:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            properties:
+              change_id: { type: string, example: chg_pub_2026-12-06_OP05-119_p1_jp }
+              card_id: { type: string }
+              game: { $ref: "#/components/schemas/Game" }
+              set: { type: string }
+              type: { $ref: "#/components/schemas/WebhookChangeType" }
+              market: { type: string, enum: [jp, us, eu] }
+              currency: { type: string, enum: [JPY, USD, EUR] }
+              old: { $ref: "#/components/schemas/WebhookSide" }
+              new: { $ref: "#/components/schemas/WebhookSide" }
+              delta_pct: { type: [number, "null"] }
 
     Error:
       type: object
@@ -757,7 +1061,9 @@ components:
             code:
               type: string
               enum: [bad_request, bad_currency, bad_min_confidence, key_in_url, missing_key, invalid_key, key_revoked,
-                     tier_required, not_found, method_not_allowed, rate_limited, quota_exceeded, not_configured, unavailable]
+                     tier_required, not_found, method_not_allowed, rate_limited, quota_exceeded, not_configured, unavailable,
+                     bad_url, bad_filters, bad_trigger, bad_markets, bad_types, too_many_rules, too_many_cards, endpoint_limit,
+                     ping_limit, churn_limit, forbidden, sign_in_required]
             message: { type: string }
 
   examples:

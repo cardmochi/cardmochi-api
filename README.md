@@ -71,6 +71,27 @@ Base URL `https://cardmochi.com/api/v1/`. JSON. Every path takes an optional tra
 
 `game` is `pokemon` or `onepiece`. Ids: One Piece uses Bandai's id (`OP05-119`, `OP05-119_p1` for the first parallel); Pokémon uses the set code and number (`SV2a-201`), plus `|<finish>` for a finish other than regular (`E3-088|1ed`, URL-encoded `%7C`).
 
+## Webhooks (Developer and Pro)
+
+After each weekly publish, one signed `POST` per endpoint with the price moves your filters match: `price_moved` (your threshold, in % or yen, up, down or any), `confidence_changed`, `card_added`, `card_delisted`, per market. Create and manage endpoints with your key (`POST /webhooks`, `GET /webhooks`, `PATCH` / `DELETE /webhooks/{id}`, `POST /webhooks/{id}/test`, `POST /webhooks/{id}/rotate-secret`) or in My Account → API & billing. Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000 changes a publish; Pro: 10 endpoints, 100 rules, every card, 50,000 changes. Over the cap the payload says `"truncated": true`.
+
+- An endpoint starts after its test ping: answer `2xx` with the ping's `challenge` in your body.
+- `https` on port 443 and a public address only (checked again at every delivery). No redirect is followed.
+- Answer `2xx` within 10 s. We retry after 1 min, 10 min, 1 h and 6 h; `410 Gone` stops deliveries; two publishes in a row that failed every attempt disable the endpoint (no backfill once re-enabled).
+- More than 500 changes = several POSTs (`batch_seq` of `batch_total`, at most 1 MB each). Dedupe on `event_id` + `batch_seq`.
+
+Verify every delivery (`X-CardMochi-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`; during a secret rotation there are two `v1`, one per secret, for 24 hours):
+
+```js
+const crypto = require('crypto');
+function verify(secret, header, rawBody, toleranceSec = 300) {
+  const parts = header.split(',').map(p => p.split('=')), t = Number((parts.find(p => p[0] === 't') || [])[1]);
+  if (!Number.isInteger(t) || Math.abs(Date.now() / 1000 - t) > toleranceSec) return false;   // the 5-minute replay window
+  const want = Buffer.from(crypto.createHmac('sha256', secret).update(t + '.' + rawBody).digest('hex'));
+  return parts.some(([k, v]) => k === 'v1' && v && v.length === want.length && crypto.timingSafeEqual(Buffer.from(v), want));
+}
+```
+
 ## Plans
 
 | Plan | Price | Calls a day | Calls a minute | History, bulk | Use |
