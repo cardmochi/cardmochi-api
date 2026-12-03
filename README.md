@@ -78,6 +78,7 @@ After each weekly publish, one signed `POST` per endpoint with the price moves y
 - An endpoint starts after its test ping: answer `2xx` with the ping's `challenge` in your body.
 - `https` on port 443 and a public address only (checked again at every delivery). No redirect is followed.
 - Answer `2xx` within 10 s. We retry after 1 min, 10 min, 1 h and 6 h; `410 Gone` stops deliveries; two publishes in a row that failed every attempt disable the endpoint (no backfill once re-enabled).
+- A week whose data looks broken (over 20% of a market's figures gone, or over half the versions changed) sends nothing rather than a flood.
 - More than 500 changes = several POSTs (`batch_seq` of `batch_total`, at most 1 MB each). Dedupe on `event_id` + `batch_seq`.
 
 Verify every delivery (`X-CardMochi-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`; during a secret rotation there are two `v1`, one per secret, for 24 hours):

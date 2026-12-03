@@ -591,7 +591,8 @@ webhooks:
         most 1 MB each). Verify `X-CardMochi-Signature` (`t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`;
         any `v1` may match, two during a rotation) and reject a `t` more than 5 minutes from your clock. Answer 2xx within
         10 s. Otherwise we retry after 1 min, 10 min, 1 h and 6 h (5 attempts); `410 Gone` stops deliveries at once; two
-        publishes in a row that failed every attempt disable the endpoint. Dedupe on `event_id` + `batch_seq`. Payloads
+        publishes in a row that failed every attempt disable the endpoint. Dedupe on `event_id` + `batch_seq`.
+        A week whose data looks broken (over 20% of a market's figures gone, or over half the versions changed) sends nothing. Payloads
         carry figures only: never a source, a shop or the method.
       parameters:
         - { name: X-CardMochi-Signature, in: header, required: true, schema: { type: string } }
