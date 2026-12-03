@@ -8,8 +8,9 @@ info:
     Europe in euros). Each figure carries a confidence (`high`, `medium`, `low`) and a date. The method is proprietary:
     the API never returns a source, a shop, a listing or a raw sale.
 
-    Scope: Japanese prints of the Pokémon TCG and the One Piece Card Game, each version (regular print, parallels,
-    finishes) as its own record, plus sealed boxes, packs and decks.
+    Scope: Japanese prints only, of the Pokémon TCG and the One Piece Card Game, each version (regular print,
+    parallels, finishes) as its own record, plus Japanese sealed boxes, packs and decks. English prints are not in
+    the API.
 
     Freshness: the figures are rebuilt once a week. Every figure carries its own `date`, and `GET /meta` (no key) says
     when the data was last published. There is no freshness guarantee.
@@ -583,7 +584,7 @@ components:
       properties:
         at: { type: [string, "null"], format: date }
         note: { type: string, example: "converted at the European Central Bank rate: not a market price" }
-        currency: { type: string, description: Present with `?currency=`. }
+        currency: { type: string, description: "Present with `?currency=`." }
         jp: { $ref: "#/components/schemas/ConvertedEntry" }
         us: { $ref: "#/components/schemas/ConvertedEntry" }
         eu: { $ref: "#/components/schemas/ConvertedEntry" }
@@ -607,8 +608,8 @@ components:
         version: { type: string, description: "The finish: `regular`, `parallel-1`, ...", example: "parallel-1" }
         language:
           type: [string, "null"]
-          enum: [ja, en, null]
-          description: The print's language; null for a sealed product.
+          enum: [ja, null]
+          description: "The print's language: always `ja` for a card (English prints are not in the API); null for a sealed product."
         kind: { type: string, enum: [card, sealed] }
         sealedKind:
           type: [string, "null"]
@@ -690,7 +691,7 @@ components:
           type: string
           description: Free plan only. Show "Prices from CardMochi" linked to https://cardmochi.com.
           example: "Prices from CardMochi (cardmochi.com)"
-        currency: { type: string, description: Present with `?currency=`. }
+        currency: { type: string, description: "Present with `?currency=`." }
         minConfidence: { $ref: "#/components/schemas/Confidence" }
 
     Counts:

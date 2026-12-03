@@ -11,7 +11,7 @@ This guide is for one case: **your app needs prices for Japanese prints** (Poké
 | | pokemontcg.io | CardMochi |
 |---|---|---|
 | Games | Pokémon | Pokémon and One Piece Card Game |
-| Prints | English (international) sets | Japanese prints, each version its own record (regular, parallels, finishes such as 1st edition and reverse holo) |
+| Prints | English (international) sets | Japanese prints only, each version its own record (regular, parallels, finishes such as 1st edition and reverse holo). English prints are not in the API |
 | Sealed products | no | booster boxes, packs and decks, with the official list price apart |
 | Prices | per marketplace, copied from that marketplace | one CardMochi price per market (Japan ¥, US $, Europe €), with a confidence and a date |
 | Price updates | as the upstream marketplace data changed | weekly; every figure dated |
@@ -22,7 +22,7 @@ This guide is for one case: **your app needs prices for Japanese prints** (Poké
 
 Not a fit if your app needs:
 
-- **English-print prices as its main data.** CardMochi is built for Japanese prints. It is not a replacement for an English-card price feed.
+- **English-print prices.** The API covers Japanese prints only; English prints are not in it.
 - **Gameplay data** (attacks, HP, rules text, format legality) or **card images**. Keep a card-data source for those, and join CardMochi's price on the card number.
 
 A fit if your app tracks, sells, values or alerts on Japanese cards: a collection tracker, a Discord price bot, a shop tool, an import calculator.
@@ -56,7 +56,7 @@ Ids are different. A pokemontcg.io id is the English set id and number (`sv3pt5-
 | `set.id` | `set` | the Japanese set code (`SV2a`, `OP-05`) |
 | `set.name` | `GET /sets`: `name.en`, `name.ja` | not repeated on each card |
 | none | `version` | `regular`, `parallel-1`, a Pokémon finish: one record per version |
-| none | `language` | `ja` for a Japanese print, null for sealed |
+| none | `language` | `ja` on every card, null on sealed |
 | none | `kind`, `sealedKind`, `listPrice` | `card` or `sealed`; sealed adds its kind and its official list price |
 | the per-marketplace price objects (`…prices.holofoil.market`, `…averageSellPrice`, `updatedAt`) | `price.jp`, `price.us`, `price.eu` | one estimate per market: `value`, `currency`, `confidence`, `date`, `approx`. Not a copy of any single marketplace's figure, so don't relabel it as one |
 | price variants per finish (`normal`, `holofoil`, `reverseHolofoil`, `1stEditionHolofoil`) | separate records | each finish is its own version id (`E3-088|1ed`) |

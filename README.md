@@ -1,6 +1,6 @@
 # CardMochi Price API
 
-Prices for **Japanese Pokémon and One Piece card prints**, in yen, with US-dollar and euro figures where those markets have one. Every card version (regular print, each parallel, each finish) is its own record, and so is every sealed box, pack and deck. Each figure carries a confidence (`high`, `medium`, `low`) and a date.
+Prices for **Japanese Pokémon and One Piece card prints**, in yen, with US-dollar and euro figures where those markets have one. Japanese prints only: English prints are not in the API. Every card version (regular print, each parallel, each finish) is its own record, and so is every sealed box, pack and deck. Each figure carries a confidence (`high`, `medium`, `low`) and a date.
 
 - API page (plans, keys, terms in brief): https://cardmochi.com/api/
 - OpenAPI 3.1 spec: [`openapi.yaml`](openapi.yaml)
