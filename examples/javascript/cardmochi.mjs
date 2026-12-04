@@ -32,7 +32,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(`${card.id} ${card.name.en} / ${card.name.ja}`);
   for (const m of ['jp', 'us', 'eu']) console.log(`  ${m}: ${fmt(card.price[m])}${card.converted[m] ? `  ~£${card.converted[m].GBP}` : ''}`);
 
-  // a whole set in one call; the data changes weekly, so cache it on your side (send If-None-Match for a 304)
+  // a whole set in one call; the data changes daily at most, so cache it on your side (send If-None-Match for a 304)
   const { data: set } = await call('/sets/onepiece/OP-05/');
   const top = set.cards.filter(c => c.price.jp).sort((a, b) => b.price.jp.value - a.price.jp.value).slice(0, 5);
   console.log(`\n${set.name.en}: ${set.versions} versions, top 5 in Japan`);

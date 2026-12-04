@@ -12,8 +12,10 @@ info:
     parallels, finishes) as its own record, plus Japanese sealed boxes, packs and decks. English prints are not in
     the API.
 
-    Freshness: the figures are rebuilt once a week. Every figure carries its own `date`, and `GET /meta` (no key) says
-    when the data was last published. There is no freshness guarantee.
+    Freshness: Japan weekly, US & Europe daily, every figure dated. The Japan figures are rebuilt once a week (Sunday,
+    Japan time), the US and Europe figures every day (from 16:00 Japan time). Every figure carries its own `date`, and
+    `GET /meta` (no key) says when the data was last published and when each market was last refreshed
+    (`last_jp_update`, `last_us_update`, `last_eu_update`). There is no freshness guarantee.
 
     Plans (calls a day / calls a minute): Free ¥0 (1,000 / 10, non-commercial, attribution required), Developer
     ¥2,900 a month (20,000 / 120), Pro ¥7,400 a month (200,000 / 600, adds bulk export), Business
@@ -28,8 +30,8 @@ info:
 
     Get a key: https://cardmochi.com/account/api.html (a free CardMochi account with a confirmed email).
 
-    Webhooks (Developer and Pro): after each weekly publish, one signed POST per endpoint with the price moves its filters
-    match (see `webhooks` below and the Webhooks tag). Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000
+    Webhooks (Developer and Pro): after each publish (weekly for Japan, daily for the US and Europe), one signed POST per
+    endpoint with the price moves its filters and `markets` match (`markets: ["jp"]` = no daily deliveries) (see `webhooks` below and the Webhooks tag). Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000
     changes a publish; Pro: 10 endpoints, 100 rules, every card, 50,000 changes a publish.
   termsOfService: https://cardmochi.com/legal.html#api-plans
   contact:
@@ -66,7 +68,11 @@ paths:
       operationId: getMeta
       summary: When the data was last published, and how many versions have a figure
       description: |
-        No key needed. Cached 5 minutes. Use it to see whether the data moved before refetching.
+        No key needed. Cached 5 minutes. Use it to see whether the data moved before refetching. `build_type` says
+        whether the live build is the weekly one (every market read) or a daily US / Europe one (Japan carried from the
+        weekly build); `last_jp_update` / `last_us_update` / `last_eu_update` say when each market was last refreshed. A
+        figure's own `date` is when its inputs were read, so it differs by market: a Japan figure can be up to 7 days
+        older than the US one of the same card.
       security: []
       responses:
         "200":
@@ -165,8 +171,8 @@ paths:
       operationId: getCardHistory
       summary: Each published change of a version's figures (window by plan)
       description: |
-        A point is added on each weekly publish where a market's figure or confidence changed, from the first API
-        publish (1 Dec 2026). It records what CardMochi published, not a market index. `?currency=` has no effect here.
+        A point is added on each publish where a market's figure or confidence changed, from the first API publish
+        (1 Dec 2026): weekly for Japan, daily for the US and Europe (a daily point carries Japan's figure as published). It records what CardMochi published, not a market index. `?currency=` has no effect here.
 
         Every plan, its window enforced on the server (`x-plan-window`): calendar days in Japan time (JST) back from today, today
         included. Free 7, Developer 90, Pro and Business everything. Older points are left out and the answer says so
@@ -522,7 +528,7 @@ paths:
                     properties:
                       plan: { type: string, enum: [free, developer, pro, business] }
                       limits: { oneOf: [{ $ref: "#/components/schemas/WebhookLimits" }, { type: "null" }] }
-                      next_publish: { type: [string, "null"], format: date, description: The last publish + 7 days (weekly, Sunday Japan time). }
+                      next_publish: { type: [string, "null"], format: date, description: "The last publish + 1 day (US & Europe daily; Japan weekly, Sunday Japan time)." }
                       schedule: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -662,12 +668,13 @@ webhooks:
       operationId: priceChanges
       summary: The changes one publish brought to what your endpoint watches
       description: |
-        One POST per endpoint per weekly publish, more when there are over 500 changes (`batch_seq` of `batch_total`, at
+        One POST per endpoint per publish (weekly for Japan, daily for the US and Europe: a daily publish carries US / Europe
+        changes only, so an endpoint with `markets: ["jp"]` gets nothing from it), more when there are over 500 changes (`batch_seq` of `batch_total`, at
         most 1 MB each). Verify `X-CardMochi-Signature` (`t=<unix seconds>,v1=<hex HMAC-SHA256(secret, t + "." + raw body)>`;
         any `v1` may match, two during a rotation) and reject a `t` more than 5 minutes from your clock. Answer 2xx within
         10 s. Otherwise we retry after 1 min, 10 min, 1 h and 6 h (5 attempts); `410 Gone` stops deliveries at once; two
         publishes in a row that failed every attempt disable the endpoint. Dedupe on `event_id` + `batch_seq`.
-        A week whose data looks broken (over 20% of a market's figures gone, or over half the versions changed) sends nothing. Payloads
+        A publish whose data looks broken (over 20% of a market's figures gone, or over half the versions changed) sends nothing. Payloads
         carry figures only: never a source, a shop or the method.
       parameters:
         - { name: X-CardMochi-Signature, in: header, required: true, schema: { type: string } }
@@ -991,7 +998,7 @@ components:
       required: [api, published, tier, licence]
       properties:
         api: { type: string, const: v1 }
-        published: { type: string, format: date, description: The last weekly publish. }
+        published: { type: string, format: date, description: "The last publish (weekly, or a daily US / Europe refresh)." }
         tier: { type: string, enum: [free, developer, pro, business] }
         licence: { type: string }
         attribution:
@@ -1020,6 +1027,11 @@ components:
           properties:
             api: { type: string, const: v1 }
             published: { type: string, format: date }
+            build_type: { type: string, enum: [weekly, daily-useu], description: "weekly: every market read; daily-useu: the US / Europe figures refreshed, Japan's carried from the weekly build." }
+            build_id: { type: string, example: "2026-12-04T07:12Z-useu" }
+            last_jp_update: { type: string, format: date, description: When the Japan figures were last refreshed (weekly). }
+            last_us_update: { type: string, format: date, description: When the US figures were last refreshed (daily; unchanged on a day the US input could not be read). }
+            last_eu_update: { type: string, format: date, description: When the Europe figures were last refreshed (daily; unchanged on a day the Europe input could not be read). }
             fxDate: { type: [string, "null"], format: date, description: The ECB rate date. }
             currencies:
               type: array

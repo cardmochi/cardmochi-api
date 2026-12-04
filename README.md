@@ -78,7 +78,7 @@ The same data as a remote MCP server at `https://cardmochi.com/mcp/` (Streamable
 
 ## Webhooks (Developer and Pro)
 
-After each weekly publish, one signed `POST` per endpoint with the price moves your filters match: `price_moved` (your threshold, in % or yen, up, down or any), `confidence_changed`, `card_added`, `card_delisted`, per market. Create and manage endpoints with your key (`POST /webhooks`, `GET /webhooks`, `PATCH` / `DELETE /webhooks/{id}`, `POST /webhooks/{id}/test`, `POST /webhooks/{id}/rotate-secret`) or in My Account → API & billing. Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000 changes a publish; Pro: 10 endpoints, 100 rules, every card, 50,000 changes. Over the cap the payload says `"truncated": true`.
+After each publish (Japan weekly, US & Europe daily), one signed `POST` per endpoint with the price moves your filters and `markets` match (`"markets": ["jp"]` = no daily US / Europe deliveries): `price_moved` (your threshold, in % or yen, up, down or any), `confidence_changed`, `card_added`, `card_delisted`, per market. Create and manage endpoints with your key (`POST /webhooks`, `GET /webhooks`, `PATCH` / `DELETE /webhooks/{id}`, `POST /webhooks/{id}/test`, `POST /webhooks/{id}/rotate-secret`) or in My Account → API & billing. Developer: 2 endpoints, 10 filter rules each, 500 versions, 2,000 changes a publish; Pro: 10 endpoints, 100 rules, every card, 50,000 changes. Over the cap the payload says `"truncated": true`.
 
 - An endpoint starts after its test ping: answer `2xx` with the ping's `challenge` in your body.
 - `https` on port 443 and a public address only (checked again at every delivery). No redirect is followed.
@@ -135,7 +135,7 @@ Examples you can run: [`examples/python`](examples/python) (standard library onl
 
 ## Freshness and caching
 
-The figures are rebuilt **once a week**. Every figure has its own `date`, and `GET /meta` (no key, no quota) tells you when the data was last published: check it before you refetch. Answers carry an `ETag`; send `If-None-Match` to get a `304` (it still counts as a call). Cache freely on your side.
+**Japan weekly, US & Europe daily, every figure dated.** The Japan figures are rebuilt every Sunday (Japan time), the US and Europe figures every day. Every figure has its own `date`, and `GET /meta` (no key, no quota) tells you when the data was last published and when each market was last refreshed (`last_jp_update`, `last_us_update`, `last_eu_update`): check it before you refetch. Answers carry an `ETag`; send `If-None-Match` to get a `304` (it still counts as a call). Cache freely on your side.
 
 ## Attribution (Free plan)
 

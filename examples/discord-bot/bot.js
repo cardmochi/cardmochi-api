@@ -15,7 +15,7 @@ const SYM = { JPY: '¥', USD: '$', EUR: '€' };
 const fmt = f => !f || f.value == null ? '—'
   : `${f.approx ? '≈' : ''}${SYM[f.currency]}${f.value.toLocaleString('en', { maximumFractionDigits: f.currency === 'JPY' ? 0 : 2 })} · ${f.confidence}`;
 
-// the data changes once a week: a small in-memory cache saves calls (Free = 1,000 a day, 10 a minute)
+// the data changes daily (US / Europe) and weekly (Japan): a small in-memory cache saves calls (Free = 1,000 a day, 10 a minute)
 const cache = new Map();
 async function search(q) {
   const k = q.toLowerCase(), hit = cache.get(k);
@@ -48,7 +48,7 @@ client.on('interactionCreate', async i => {
         { name: 'US', value: fmt(c.price.us), inline: true },
         { name: 'Europe', value: fmt(c.price.eu), inline: true },
       )
-      .setFooter({ text: `Weekly data, published ${meta.published}` });
+      .setFooter({ text: `Data published ${meta.published}` });
     await i.editReply({ embeds: [embed] });
   } catch (e) {
     await i.editReply(`Could not get a price: ${e.message}`);

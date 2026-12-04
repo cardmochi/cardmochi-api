@@ -56,7 +56,7 @@ def show(rec):
 
 
 if __name__ == "__main__":
-    status = call("/meta/")["data"]          # no key needed for /meta; cheap way to see if the weekly data moved
+    status = call("/meta/")["data"]          # no key needed for /meta; cheap way to see if the data moved
     print(f"Data published {status['published']}, {status['versions']:,} versions\n")
 
     show(call("/cards/SV2a-201/")["data"])   # Charizard ex SAR, Pokémon Card 151 (Japanese)
