@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.cardmochi/prices",
+  "title": "CardMochi",
+  "description": "Prices of Japanese Pokémon and One Piece cards and sealed products, per market, with confidence.",
+  "version": "1.0.0",
+  "websiteUrl": "https://cardmochi.com/api/",
+  "repository": {
+    "url": "https://github.com/cardmochi/cardmochi-api",
+    "source": "github",
+    "id": "1482214754"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://cardmochi.com/mcp/",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Your CardMochi API key as a Bearer token (free key: My Account, API & billing, on cardmochi.com)",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {api_key}",
+          "variables": {
+            "api_key": {
+              "description": "CardMochi API key (cm_live_...)",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

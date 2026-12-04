@@ -5,6 +5,7 @@ Prices for **Japanese Pokémon and One Piece card prints**, in yen, with US-doll
 - API page (plans, keys, terms in brief): https://cardmochi.com/api/
 - OpenAPI 3.1 spec: [`openapi.yaml`](openapi.yaml)
 - Moving from pokemontcg.io: [`MIGRATING-FROM-POKEMONTCG-IO.md`](MIGRATING-FROM-POKEMONTCG-IO.md)
+- MCP server for AI assistants (Claude, Cursor): [`mcp.md`](mcp.md)
 
 This repository holds the spec, the docs and small examples. The API itself runs at `https://cardmochi.com/api/v1/`.
 
@@ -70,6 +71,10 @@ Base URL `https://cardmochi.com/api/v1/`. JSON. Every path takes an optional tra
 | `GET /meta` | When the data was last published, how many versions have a figure | No key |
 
 `game` is `pokemon` or `onepiece`. Ids: One Piece uses Bandai's id (`OP05-119`, `OP05-119_p1` for the first parallel); Pokémon uses the set code and number (`SV2a-201`), plus `|<finish>` for a finish other than regular (`E3-088|1ed`, URL-encoded `%7C`).
+
+## MCP server (AI assistants)
+
+The same data as a remote MCP server at `https://cardmochi.com/mcp/` (Streamable HTTP), with the same key as a Bearer header: six read-only tools (`search_cards`, `get_card_price`, `list_sets`, `get_set`, `get_sealed_prices`, `get_price_history` on Pro). Each tool call is one call on your plan's day. Setup for Claude Code, Claude Desktop and Cursor: [`mcp.md`](mcp.md); registry entry: [`server.json`](server.json).
 
 ## Webhooks (Developer and Pro)
 
