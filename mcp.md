@@ -54,7 +54,7 @@ claude mcp add --transport http cardmochi https://cardmochi.com/mcp/ \
 | `list_sets` | `game` | All |
 | `get_set` | `game`, `set_id` (both required) | All |
 | `get_sealed_prices` | `game`, `set`, `limit` (1 to 25, default 10) | All |
-| `get_price_history` | `card_id` (required), `weeks` (1 to 52, default 12) | Pro |
+| `get_price_history` | `card_id` (required), `weeks` (1 to 52, default 12). The history window depends on your plan (Free 7 days, Developer 90, Pro full); `weeks` narrows it | All |
 
 Resource: `cardmochi://sets`, the set list as JSON (1 call).
 
@@ -96,7 +96,7 @@ Every answer is JSON. Each price is `{ "price", "currency", "confidence", "as_of
 Errors come back as tool results the assistant can act on:
 
 - `Invalid API key: get one at https://cardmochi.com/api/` (or: an API key is required)
-- `get_price_history requires a Pro plan: https://cardmochi.com/api/#plans` (not counted)
+- `Daily history limit reached (200 get_price_history calls a day on Free); resets 00:00 UTC. Other tools still work. Higher limits: https://cardmochi.com/api/#plans` (not counted)
 - `Card not found; try search_cards`, `Set not found; try list_sets`
 - `Daily quota exhausted (<limit> calls); resets 00:00 UTC. Higher limits: https://cardmochi.com/api/#plans`
 - `Too many calls a minute for this plan (<n>): retry in <s> seconds.`

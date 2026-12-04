@@ -20,8 +20,8 @@ info:
     (negotiated, written licence). A day runs 00:00 to 24:00 UTC.
 
     Price history by plan: Free the last 7 days (and at most 200 history calls a day), Developer 90 days, Pro and
-    Business the full history since 1 Dec 2026. Improvements to a plan apply to existing subscribers at once;
-    reductions apply only from their next renewal, after at least 30 days' email notice.
+    Business the full history since 1 Dec 2026. Improvements to a plan apply to existing users at once.
+    Reductions apply only after at least 30 days' email notice and, for a paid plan, from the next renewal after that notice.
 
     Free plan attribution: show "Prices from CardMochi" with a link to https://cardmochi.com wherever the prices appear:
     `<a href="https://cardmochi.com">Prices from CardMochi</a>`.
@@ -168,11 +168,14 @@ paths:
         A point is added on each weekly publish where a market's figure or confidence changed, from the first API
         publish (1 Dec 2026). It records what CardMochi published, not a market index. `?currency=` has no effect here.
 
-        Every plan, its window enforced on the server (`x-plan-window`): calendar days (UTC) back from today, today
+        Every plan, its window enforced on the server (`x-plan-window`): calendar days in Japan time (JST) back from today, today
         included. Free 7, Developer 90, Pro and Business everything. Older points are left out and the answer says so
-        (`truncated`, `earliest_available`, `upgrade`). A point is a change, so a version whose figures did not move
-        inside the window returns no point. One call costs 1 of the day's calls whatever the window. Free: at most 200
-        history calls a day per account (429 `history_quota_exceeded`, not counted; every other endpoint still answers).
+        (`truncated`, `earliest_available`, `upgrade`), except one: the last point recorded before the window comes first,
+        flagged `carried: true`, so a version whose figures did not move inside the window still shows its current level.
+        One call costs 1 of the day's calls whatever the window. Free: at most 200
+        history calls a day per account (429 `history_quota_exceeded`, not counted; every other endpoint still answers;
+        `X-RateLimit-*` then describe the history count). If that count can't be read, a Free history call is refused
+        with 503 `unavailable` (fail closed).
       x-plan-window:
         unit: calendar_days
         free: { days: 7, callsPerDay: 200 }
@@ -385,6 +388,63 @@ paths:
         "304": { $ref: "#/components/responses/NotModified" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /index/{id}/history:
+    get:
+      tags: [Pro]
+      operationId: getIndexHistory
+      summary: A market index's weekly series (Pro)
+      description: |
+        One point per weekly publish from the base week (2026-12-07, value 100.0): equal-weighted, chain-linked weekly
+        returns of CardMochi's published Japan prices (the rules: https://cardmochi.com/index/methodology.html). A
+        `degraded` week carries the previous level (too few prices that week). `value_usd` / `value_eur` = the yen level at
+        that week's ECB rate against the base week's. `?currency=` and `?min_confidence=` do not apply (400).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [jp-pokemon, jp-onepiece, jp-sealed] }
+      responses:
+        "200":
+          description: The index's series.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [id, name, currency, since, status, points]
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      currency: { type: string, const: JPY }
+                      since: { type: string, format: date }
+                      base: { type: object, properties: { week: { type: string, format: date }, value: { type: number } } }
+                      status: { type: string, enum: [ok, degraded, pending] }
+                      first_value: { type: string, format: date, description: Before the first value only. }
+                      points:
+                        type: array
+                        items:
+                          type: object
+                          required: [week, value, constituents_count, status]
+                          properties:
+                            week: { type: string, format: date }
+                            value: { type: number }
+                            value_usd: { type: [number, "null"] }
+                            value_eur: { type: [number, "null"] }
+                            wow_change_pct: { type: [number, "null"] }
+                            constituents_count: { type: integer, description: Items with a price in both weeks. }
+                            status: { type: string, enum: [ok, degraded] }
+                            fx_date: { type: [string, "null"], format: date }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TierRequired" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
@@ -705,7 +765,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { status: 401, code: invalid_key, message: "This API key is not valid." } }
     TierRequired:
-      description: "`tier_required`: bulk on Free or Developer. Not counted."
+      description: "`tier_required`: bulk or the market index history on Free or Developer. Not counted."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -872,7 +932,7 @@ components:
 
     History:
       type: object
-      required: [id, game, window_days, truncated, earliest_available, points]
+      required: [id, game, window_days, truncated, earliest_available, carried, points]
       properties:
         id: { type: string }
         game: { $ref: "#/components/schemas/Game" }
@@ -880,11 +940,17 @@ components:
           type: [integer, "null"]
           description: The plan's window in calendar days (Free 7, Developer 90); null = the full history.
           example: 7
-        truncated: { type: boolean, description: Older points exist and were left out (outside the plan's window). }
+        truncated: { type: boolean, description: "Points older than the carried one exist and were left out (outside the plan's window)." }
+        carried:
+          type: boolean
+          description: |
+            `points[0]` is the last point recorded before the window (its own date, before `earliest_available`): the
+            figures in force when the window starts, so a version whose figures did not move inside the window still shows
+            its current level. Always false on a full history.
         earliest_available:
           type: [string, "null"]
           format: date
-          description: The window's first day (UTC), today included in the window; null = the full history.
+          description: The window's first day (JST), today included in the window; null = the full history.
           example: "2026-11-28"
         upgrade:
           type: object
@@ -973,6 +1039,23 @@ components:
               type: object
               description: Per game, the sealed products' Japan figures by confidence.
               additionalProperties: { $ref: "#/components/schemas/Counts" }
+            indices:
+              type: array
+              description: |
+                The Japan card market indices' latest values (jp-pokemon, jp-onepiece, jp-sealed): base 100.0 in the week of
+                2026-12-07. Before the first value, `value` and `as_of` are null, `status` is `pending` and `first_value` says when.
+              items:
+                type: object
+                required: [id, name, value, as_of, wow_change_pct, status, since]
+                properties:
+                  id: { type: string, enum: [jp-pokemon, jp-onepiece, jp-sealed] }
+                  name: { type: string }
+                  value: { type: [number, "null"] }
+                  as_of: { type: [string, "null"], format: date, description: The week (its Monday). }
+                  wow_change_pct: { type: [number, "null"] }
+                  status: { type: string, enum: [ok, degraded, pending] }
+                  since: { type: string, format: date }
+                  first_value: { type: string, format: date }
             tiers:
               type: object
               additionalProperties:
@@ -983,6 +1066,7 @@ components:
                   history: { type: boolean }
                   historyDays: { type: [integer, "null"], description: "The history window in days; null = full." }
                   historyCallsPerDay: { type: [integer, "null"], description: "History calls a day (Free); null = the plan's own day." }
+                  indexHistory: { type: boolean, description: "The market index history (Pro and Business)." }
                   bulk: { type: boolean }
                   commercial: { type: boolean }
                   priceJpyPerMonth: { type: [integer, "null"] }

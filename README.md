@@ -74,7 +74,7 @@ Base URL `https://cardmochi.com/api/v1/`. JSON. Every path takes an optional tra
 
 ## MCP server (AI assistants)
 
-The same data as a remote MCP server at `https://cardmochi.com/mcp/` (Streamable HTTP), with the same key as a Bearer header: six read-only tools (`search_cards`, `get_card_price`, `list_sets`, `get_set`, `get_sealed_prices`, `get_price_history` on Pro). Each tool call is one call on your plan's day. Setup for Claude Code, Claude Desktop and Cursor: [`mcp.md`](mcp.md); registry entry: [`server.json`](server.json).
+The same data as a remote MCP server at `https://cardmochi.com/mcp/` (Streamable HTTP), with the same key as a Bearer header: six read-only tools (`search_cards`, `get_card_price`, `list_sets`, `get_set`, `get_sealed_prices`, `get_price_history`: its history window depends on your plan, Free 7 days, Developer 90, Pro full). Each tool call is one call on your plan's day. Setup for Claude Code, Claude Desktop and Cursor: [`mcp.md`](mcp.md); registry entry: [`server.json`](server.json).
 
 ## Webhooks (Developer and Pro)
 
@@ -107,7 +107,7 @@ function verify(secret, header, rawBody, toleranceSec = 300) {
 | Pro | ¥7,400 / month | 200,000 | 600 | full | yes | commercial |
 | Business | contact us | agreed | agreed | full | yes | written licence |
 
-The history window counts calendar days (UTC) back from today; a cut answer says so (`window_days`, `truncated`, `earliest_available`, `upgrade`). Improvements to a plan apply to existing subscribers at once; reductions apply only from their next renewal, after at least 30 days' email notice.
+The history window counts calendar days in Japan time (JST) back from today; a cut answer says so (`window_days`, `truncated`, `earliest_available`, `upgrade`). Improvements to a plan apply to existing users at once. Reductions apply only after at least 30 days' email notice and, for a paid plan, from your next renewal after that notice.
 
 A day runs 00:00 to 24:00 UTC. Every keyed answer carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`; a 429 adds `Retry-After`. Current plans and terms: https://cardmochi.com/api/#plans and https://cardmochi.com/legal.html#api-plans.
 
