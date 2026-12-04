@@ -58,7 +58,7 @@ claude mcp add --transport http cardmochi https://cardmochi.com/mcp/ \
 
 Resource: `cardmochi://sets`, the set list as JSON (1 call).
 
-Every answer is JSON. Each price is `{ "price", "currency", "confidence", "as_of", "approx" }` per market: `jp` (yen), `us` (dollars), `eu` (euros), or `null`. `confidence` is `high`, `medium` or `low`; `as_of` is the figure's own date. Every answer ends with `published`, `"data_note": "Weekly prices, updated Sundays"`, `plan` and `licence`.
+Every answer is JSON. Each price is `{ "price", "currency", "confidence", "as_of", "approx" }` per market: `jp` (yen), `us` (dollars), `eu` (euros), or `null`. `confidence` is `high`, `medium` or `low`; `as_of` is the figure's own date. Every answer ends with `published`, `"data_note": "Japan weekly (Sundays), US & Europe daily, every figure dated"`, `plan` and `licence`.
 
 `get_card_price` with `{ "card_id": "OP05-119_p1" }` on a Free key (Monkey.D.Luffy, first parallel, OP-05; the figures come from a real weekly build, live values move every week):
 
@@ -83,7 +83,7 @@ Every answer is JSON. Each price is `{ "price", "currency", "confidence", "as_of
     }
   },
   "published": "2026-12-04",
-  "data_note": "Weekly prices, updated Sundays",
+  "data_note": "Japan weekly (Sundays), US & Europe daily, every figure dated",
   "plan": "free",
   "licence": "Non-commercial use only. Attribution required: \"Prices from CardMochi\" with a link to cardmochi.com.",
   "attribution": "Prices from CardMochi (https://cardmochi.com)"

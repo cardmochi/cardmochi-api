@@ -84,7 +84,7 @@ The envelope: pokemontcg.io returns `{ data, page, pageSize, count, totalCount }
 
 ## Things that behave differently
 
-- **Weekly data.** The figures are rebuilt once a week. Poll `GET /meta` (no key, no quota) and refetch only when `published` changes. Answers have an `ETag`: send `If-None-Match` for a `304` (still counted).
+- **Japan weekly, US & Europe daily, every figure dated.** The Japan figures are rebuilt every Sunday, the US and Europe figures every day. Poll `GET /meta` (no key, no quota) and refetch only when `published` changes. Answers have an `ETag`: send `If-None-Match` for a `304` (still counted).
 - **Confidence.** Many figures are `low` (a single data point, rounded, `approx: true`). Show them as estimates, or add `?min_confidence=medium` to blank them out (`value: null`, the confidence and date kept).
 - **Nulls.** A market with no figure is `null`. A Japanese print usually has a Japan figure and often no US or Europe one.
 - **Limits.** Free: 1,000 calls a day and 10 a minute, per account. Over the minute: `429 rate_limited` with `Retry-After`. Over the day: `429 quota_exceeded`, reset at 00:00 UTC. Read `X-RateLimit-Remaining` on every answer.
