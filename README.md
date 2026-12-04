@@ -66,7 +66,7 @@ Base URL `https://cardmochi.com/api/v1/`. JSON. Every path takes an optional tra
 | `GET /sets` | Every set, its names and how many versions it has | All |
 | `GET /sets/{game}/{set}` | One set with all its version records | All |
 | `GET /sealed` | Every booster box, pack and deck | All |
-| `GET /cards/{id}/history` | Each published change of a version's figures, since 1 Dec 2026 | Pro |
+| `GET /cards/{id}/history` | Each published change of a version's figures: the last 7 days on Free, 90 days on Developer, everything since 1 Dec 2026 on Pro | All |
 | `GET /bulk/{game}?page=N` | Every version of a game, 2,000 a page | Pro |
 | `GET /meta` | When the data was last published, how many versions have a figure | No key |
 
@@ -100,12 +100,14 @@ function verify(secret, header, rawBody, toleranceSec = 300) {
 
 ## Plans
 
-| Plan | Price | Calls a day | Calls a minute | History, bulk | Use |
-|---|---|---|---|---|---|
-| Free | ¥0 | 1,000 | 10 | no | non-commercial, attribution required |
-| Developer | ¥2,900 / month | 20,000 | 120 | no | commercial |
-| Pro | ¥7,400 / month | 200,000 | 600 | yes | commercial |
-| Business | contact us | agreed | agreed | yes | written licence |
+| Plan | Price | Calls a day | Calls a minute | Price history | Bulk | Use |
+|---|---|---|---|---|---|---|
+| Free | ¥0 | 1,000 | 10 | 7 days (200 history calls a day) | no | non-commercial, attribution required |
+| Developer | ¥2,900 / month | 20,000 | 120 | 90 days | no | commercial |
+| Pro | ¥7,400 / month | 200,000 | 600 | full | yes | commercial |
+| Business | contact us | agreed | agreed | full | yes | written licence |
+
+The history window counts calendar days (UTC) back from today; a cut answer says so (`window_days`, `truncated`, `earliest_available`, `upgrade`). Improvements to a plan apply to existing subscribers at once; reductions apply only from their next renewal, after at least 30 days' email notice.
 
 A day runs 00:00 to 24:00 UTC. Every keyed answer carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`; a 429 adds `Retry-After`. Current plans and terms: https://cardmochi.com/api/#plans and https://cardmochi.com/legal.html#api-plans.
 
@@ -159,10 +161,10 @@ In a Discord embed, put the Markdown link in the description (embed footers can'
 |---|---|
 | 400 | `bad_request`, `bad_currency`, `bad_min_confidence`, `key_in_url` |
 | 401 | `missing_key`, `invalid_key`, `key_revoked` |
-| 403 | `tier_required` (history or bulk below Pro; not counted) |
+| 403 | `tier_required` (bulk below Pro; not counted) |
 | 404 | `not_found` |
 | 405 | `method_not_allowed` |
-| 429 | `rate_limited` (wait `Retry-After`), `quota_exceeded` (resets 00:00 UTC) |
+| 429 | `rate_limited` (wait `Retry-After`), `quota_exceeded` (resets 00:00 UTC), `history_quota_exceeded` (Free's 200 history calls a day; other endpoints still work) |
 | 503 | `not_configured`, `unavailable` (retry shortly) |
 
 ## Licence

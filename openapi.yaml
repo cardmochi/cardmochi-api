@@ -16,8 +16,12 @@ info:
     when the data was last published. There is no freshness guarantee.
 
     Plans (calls a day / calls a minute): Free ¥0 (1,000 / 10, non-commercial, attribution required), Developer
-    ¥2,900 a month (20,000 / 120), Pro ¥7,400 a month (200,000 / 600, adds history and bulk export), Business
+    ¥2,900 a month (20,000 / 120), Pro ¥7,400 a month (200,000 / 600, adds bulk export), Business
     (negotiated, written licence). A day runs 00:00 to 24:00 UTC.
+
+    Price history by plan: Free the last 7 days (and at most 200 history calls a day), Developer 90 days, Pro and
+    Business the full history since 1 Dec 2026. Improvements to a plan apply to existing subscribers at once;
+    reductions apply only from their next renewal, after at least 30 days' email notice.
 
     Free plan attribution: show "Prices from CardMochi" with a link to https://cardmochi.com wherever the prices appear:
     `<a href="https://cardmochi.com">Prices from CardMochi</a>`.
@@ -48,7 +52,7 @@ tags:
   - name: Sets
   - name: Sealed
   - name: Pro
-    description: Pro and Business plans only (a Free or Developer key gets 403 tier_required, not counted).
+    description: Pro and Business plans only (bulk export; a Free or Developer key gets 403 tier_required, not counted).
   - name: Status
   - name: Webhooks
     description: |
@@ -157,12 +161,24 @@ paths:
 
   /cards/{id}/history:
     get:
-      tags: [Cards, Pro]
+      tags: [Cards]
       operationId: getCardHistory
-      summary: Each published change of a version's figures (Pro)
+      summary: Each published change of a version's figures (window by plan)
       description: |
         A point is added on each weekly publish where a market's figure or confidence changed, from the first API
         publish (1 Dec 2026). It records what CardMochi published, not a market index. `?currency=` has no effect here.
+
+        Every plan, its window enforced on the server (`x-plan-window`): calendar days (UTC) back from today, today
+        included. Free 7, Developer 90, Pro and Business everything. Older points are left out and the answer says so
+        (`truncated`, `earliest_available`, `upgrade`). A point is a change, so a version whose figures did not move
+        inside the window returns no point. One call costs 1 of the day's calls whatever the window. Free: at most 200
+        history calls a day per account (429 `history_quota_exceeded`, not counted; every other endpoint still answers).
+      x-plan-window:
+        unit: calendar_days
+        free: { days: 7, callsPerDay: 200 }
+        developer: { days: 90 }
+        pro: { days: null }
+        business: { days: null }
       parameters:
         - $ref: "#/components/parameters/VersionId"
         - $ref: "#/components/parameters/Game"
@@ -193,7 +209,6 @@ paths:
         "304": { $ref: "#/components/responses/NotModified" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/TierRequired" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -690,11 +705,11 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           example: { error: { status: 401, code: invalid_key, message: "This API key is not valid." } }
     TierRequired:
-      description: "`tier_required`: history or bulk on Free or Developer. Not counted."
+      description: "`tier_required`: bulk on Free or Developer. Not counted."
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { error: { status: 403, code: tier_required, message: "Price history is part of the Pro plan." } }
+          example: { error: { status: 403, code: tier_required, message: "Bulk export is part of the Pro plan." } }
     NotFound:
       description: "`not_found`: an unknown endpoint, id, set or page."
       content:
@@ -710,7 +725,8 @@ components:
       description: |
         `rate_limited`: over the minute's burst (wait `Retry-After` seconds). `quota_exceeded`: over the day's calls
         (resets 00:00 UTC). The day's count is shared by all servers and written in batches, so it can run a few dozen
-        calls over before the 429.
+        calls over before the 429. `history_quota_exceeded`: over Free's 200 history calls a day (resets 00:00 UTC;
+        not counted; every other endpoint still answers).
       headers:
         Retry-After:
           description: Seconds to wait.
@@ -856,10 +872,27 @@ components:
 
     History:
       type: object
-      required: [id, game, points]
+      required: [id, game, window_days, truncated, earliest_available, points]
       properties:
         id: { type: string }
         game: { $ref: "#/components/schemas/Game" }
+        window_days:
+          type: [integer, "null"]
+          description: The plan's window in calendar days (Free 7, Developer 90); null = the full history.
+          example: 7
+        truncated: { type: boolean, description: Older points exist and were left out (outside the plan's window). }
+        earliest_available:
+          type: [string, "null"]
+          format: date
+          description: The window's first day (UTC), today included in the window; null = the full history.
+          example: "2026-11-28"
+        upgrade:
+          type: object
+          description: Only when `truncated`. The next plan with a longer window.
+          required: [plan, url]
+          properties:
+            plan: { type: string, enum: [developer, pro] }
+            url: { type: string, format: uri, example: "https://cardmochi.com/api/#plans" }
         points:
           type: array
           description: "`[date, jp, us, eu]`, oldest first."
@@ -948,6 +981,8 @@ components:
                   name: { type: string }
                   callsPerDay: { type: [integer, "null"] }
                   history: { type: boolean }
+                  historyDays: { type: [integer, "null"], description: "The history window in days; null = full." }
+                  historyCallsPerDay: { type: [integer, "null"], description: "History calls a day (Free); null = the plan's own day." }
                   bulk: { type: boolean }
                   commercial: { type: boolean }
                   priceJpyPerMonth: { type: [integer, "null"] }
@@ -1062,7 +1097,7 @@ components:
             code:
               type: string
               enum: [bad_request, bad_currency, bad_min_confidence, key_in_url, missing_key, invalid_key, key_revoked,
-                     tier_required, not_found, method_not_allowed, rate_limited, quota_exceeded, not_configured, unavailable,
+                     tier_required, not_found, method_not_allowed, rate_limited, quota_exceeded, history_quota_exceeded, not_configured, unavailable,
                      bad_url, bad_filters, bad_trigger, bad_markets, bad_types, too_many_rules, too_many_cards, endpoint_limit,
                      ping_limit, churn_limit, forbidden, sign_in_required]
             message: { type: string }
