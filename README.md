@@ -172,3 +172,5 @@ In a Discord embed, put the Markdown link in the description (embed footers can'
 The code in this repository (the spec, the examples) is under the [MIT licence](LICENSE). The price data the API returns is not: it is licensed under the CardMochi API terms, https://cardmochi.com/legal.html#api-plans (no resale or redistribution as a feed; Free is non-commercial with attribution).
 
 Questions and bug reports about the spec or the examples: open an issue. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+Community: Discord https://discord.gg/jPnJWQDZZd
